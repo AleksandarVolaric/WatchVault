@@ -2,9 +2,9 @@
 
 WatchVault is a Python command-line learning project for searching movies and TV series with the TMDB API and managing a personal library in a local SQLite database.
 
-**Current version: v0.5.0**
+**Current version: v0.6.0**
 
-The main learning focus of v0.5.0 is relational database design: **many-to-many relationships, foreign keys, junction tables, SQL JOINs, and genre filtering**.
+The main learning focus of v0.6.0 is **series progress tracking, one-to-one relational data, SQL UPSERTs, and additional business-rule handling**.
 
 ## Features
 
@@ -20,9 +20,11 @@ The main learning focus of v0.5.0 is relational database design: **many-to-many 
 
 - Save selected titles to a persistent SQLite database.
 - Prevent duplicate titles using TMDB ID and media type.
-- View all saved titles.
-- Store personal watch status, favorite state, and personal rating.
-- Display locally stored genres for saved titles.
+- View and manage saved titles.
+- Store watch status, favorite state, and personal rating.
+- Store genres using a normalized many-to-many relationship.
+- Filter the local library by genre.
+- Track the current season and episode for TV series.
 
 **Movie statuses**
 - Plan to Watch
@@ -39,9 +41,52 @@ Personal ratings use a **1–10** scale and are available only for `Completed` o
 
 Changing a title back to `Plan to Watch`, or a series to `Watching`, clears its existing personal rating.
 
-### Genre Filtering
+## Series Progress
 
-Genres from TMDB are stored locally using a many-to-many relationship:
+TV series can store a single current progress position:
+
+```text
+--- Breaking Bad ---
+
+Status: Watching
+Progress: S04E12
+Favorite: No
+Personal Rating: Not rated
+Genres: Drama, Crime
+```
+
+Progress is stored as:
+
+```text
+current_season
+current_episode
+```
+
+Season and episode values must both be positive integers.
+
+Updating progress automatically:
+
+- Saves the new season and episode.
+- Changes the series status to `Watching`.
+- Clears an existing personal rating.
+- Preserves favorites and genres.
+
+Movies do not display or store series progress.
+
+## Database
+
+WatchVault currently uses four SQLite tables:
+
+```text
+titles
+genres
+title_genres
+series_progress
+```
+
+### Genre Relationship
+
+Genres use a many-to-many relationship:
 
 ```text
 titles
@@ -51,69 +96,36 @@ title_genres
 genres
 ```
 
-A title can have multiple genres, while the same genre can belong to multiple titles.
+`title_genres` uses foreign keys and a composite primary key to connect titles and genres without duplicate relationships.
 
-The library can be filtered by its locally stored genres:
+### Series Progress Relationship
 
-```text
---- My Library ---
-
-1. View All Titles
-2. Filter By Genre
-3. Back
-```
-
-For example:
+`series_progress` stores one progress record per series:
 
 ```text
---- Action ---
-
-1. Captain America: Civil War (2016) [Movie] Completed
+titles
+   │
+   │ 0..1
+   ↓
+series_progress
 ```
 
-Genre retrieval and filtering use SQL `JOIN` queries rather than making additional TMDB requests.
+`series_progress.title_id` is both:
 
-## Database
+- A primary key, preventing multiple progress rows for the same title.
+- A foreign key referencing `titles(id)`.
 
-The SQLite database contains three tables:
+SQLite `CHECK` constraints ensure that season and episode numbers are at least `1`.
 
-### `titles`
-
-Stores saved movies and series together with personal tracking data.
+Progress uses an UPSERT:
 
 ```text
-id
-tmdb_id
-title
-media_type
-release_year
-status
-favorite
-personal_rating
+No progress exists
+→ INSERT
+
+Progress already exists
+→ UPDATE the existing row
 ```
-
-### `genres`
-
-Stores genres received from TMDB.
-
-```text
-id
-tmdb_id
-name
-```
-
-TMDB genre IDs are unique, preventing duplicate genre rows.
-
-### `title_genres`
-
-Junction table connecting titles and genres.
-
-```text
-title_id
-genre_id
-```
-
-`title_id` and `genre_id` are foreign keys. Together they form a composite primary key, preventing duplicate title-genre relationships.
 
 Foreign-key enforcement is enabled for every SQLite connection.
 
@@ -124,7 +136,19 @@ Foreign-key enforcement is enabled for every SQLite connection.
 - TMDB API
 - `requests`
 - `python-dotenv`
-- SQL including `SELECT`, `INSERT`, `INSERT OR IGNORE`, `UPDATE`, `WHERE`, `JOIN`, `ORDER BY`, foreign keys, composite primary keys, and `UNIQUE` constraints
+- SQL including:
+  - `SELECT`
+  - `INSERT`
+  - `INSERT OR IGNORE`
+  - `UPDATE`
+  - UPSERT with `ON CONFLICT`
+  - `WHERE`
+  - `JOIN`
+  - `ORDER BY`
+  - `CHECK`
+  - Foreign keys
+  - Composite primary keys
+  - `UNIQUE` constraints
 
 ## Project Structure
 
@@ -171,15 +195,29 @@ The main menu provides:
 3. Exit
 ```
 
-Search results can be opened for detailed TMDB information and added to the local library.
+Inside **My Library**:
 
-Inside **My Library**, titles can be managed or filtered by genre.
+```text
+1. View All Titles
+2. Filter By Genre
+3. Back
+```
+
+Movies can manage status, favorite state, and personal rating.
+
+Series additionally provide:
+
+```text
+4. Update Progress
+5. Back
+```
+
+Progress is persisted locally and remains available after restarting WatchVault.
 
 ## Short Roadmap
 
 Future goals include:
 
-- Series progress tracking
 - Library search, filtering, and additional views
 - External TMDB metadata refreshing
 - JSON backup and import

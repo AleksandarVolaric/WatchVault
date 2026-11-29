@@ -25,3 +25,13 @@ CREATE TABLE IF NOT EXISTS title_genres (
     FOREIGN KEY (title_id) REFERENCES titles(id),
     FOREIGN KEY (genre_id) REFERENCES genres(id)
 );
+
+
+CREATE TABLE IF NOT EXISTS series_progress (
+    title_id INTEGER PRIMARY KEY,
+    current_season INTEGER NOT NULL,
+    current_episode INTEGER NOT NULL,
+    CHECK (current_season >= 1),
+    CHECK (current_episode >= 1),
+    FOREIGN KEY (title_id) REFERENCES titles(id)
+);

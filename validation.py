@@ -1,7 +1,5 @@
 # VALIDATION CHECKS
 
-
-
 def get_non_empty_text(prompt):
     while True:
         text = input(prompt).strip()
@@ -36,5 +34,12 @@ def get_rating(prompt):
         print("Invalid rating. Please enter a number between 1 and 10.")
 
 
-# LATER
-# Proper number for searies or seasons
+def get_positive_number(prompt):
+    while True:
+        number = input(prompt).strip()
+        if number.isdigit():
+            number_int = int(number)
+            if number_int >= 1:
+                return number_int
+
+        print("Invalid input. Please enter a positive number.")

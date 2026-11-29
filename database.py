@@ -192,3 +192,35 @@ def get_titles_by_genre(genre_id):
         )
         rows = cursor.fetchall()
         return rows
+
+
+def set_series_progress(title_id, season, episode):
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO series_progress (
+                title_id,
+                current_season,
+                current_episode
+            )
+            VALUES (?, ?, ?)
+            ON CONFLICT(title_id) DO UPDATE SET
+                current_season = excluded.current_season,
+                current_episode = excluded.current_episode
+            """,
+            (title_id, season, episode)
+        )
+
+
+def get_series_progress(title_id):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT current_season, current_episode
+            FROM series_progress
+            WHERE title_id = ?
+            """,
+            (title_id,)
+        )
+        row = cursor.fetchone()
+        return row

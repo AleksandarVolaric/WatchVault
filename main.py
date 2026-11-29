@@ -2,6 +2,7 @@ from validation import (
     get_non_empty_text, 
     get_menu_choice,
     get_rating,
+    get_positive_number,
 )
 
 from api import (
@@ -23,6 +24,8 @@ from database import (
     get_title_genres,
     get_all_genres,
     get_titles_by_genre,
+    set_series_progress,
+    get_series_progress,
 )
 
 STATUS_LABELS = {
@@ -234,6 +237,15 @@ def view_all_titles():
         selected_rating,
 ) = selected_title
 
+    if selected_media_type == "tv":
+        series_progress = get_series_progress(selected_id)
+
+        if series_progress is None:
+            display_progress = "Not set"
+        else:
+            current_season, current_episode = series_progress
+            display_progress = f"S{current_season:02}E{current_episode:02}"
+
     selected_genres = get_title_genres(selected_id)
     display_genres = ", ".join(selected_genres)
     display_status = STATUS_LABELS[selected_status]
@@ -250,6 +262,8 @@ def view_all_titles():
 
     print(f"\n--- {selected_name} ---")
     print(f"Status: {display_status}")
+    if selected_media_type == "tv":
+        print(f"Progress: {display_progress}")
     print(f"Favorite: {display_favorite}")
     print(f"Personal Rating: {display_rating}")
     print(f"Genres: {display_genres}")
@@ -257,9 +271,15 @@ def view_all_titles():
     print("\n1. Change Status")
     print("2. Toggle Favorite")
     print("3. Set Rating")
-    print("4. Back")
+    if selected_media_type == "tv":
+        print("4. Update Progress")
+        print("5. Back")
+        max_action = 5
+    else:
+        print("4. Back")
+        max_action = 4
 
-    action_choice = get_menu_choice("Choose an action: ", 1, 4)
+    action_choice = get_menu_choice("Choose an action: ", 1, max_action)
 
     if action_choice == 1:
         if selected_media_type == "movie":
@@ -294,7 +314,17 @@ def view_all_titles():
             print("You can only rate titles that are Completed or Dropped.")
 
     elif action_choice == 4:
-        return 
+        if selected_media_type == "tv":
+            season = get_positive_number("Enter current season: ")
+            episode = get_positive_number("Enter current episode: ")
+            set_series_progress(selected_id, season, episode)
+            update_status(selected_id, "watching")
+            update_rating(selected_id, None)
+        else:
+            return 
+
+    elif action_choice == 5:
+        return
 
 
 def library_menu():
@@ -319,6 +349,7 @@ def library_menu():
 # - Toggle favorite        +
 # - Set personal rating    +
 # - Filter by genre        +
+# - Track series progress  +
 #
 # Later:
 # - Search my library
