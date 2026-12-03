@@ -2,9 +2,9 @@
 
 WatchVault is a Python command-line learning project for searching movies and TV series with the TMDB API and managing a personal library in a local SQLite database.
 
-**Current version: v0.6.0**
+**Current version: v0.7.0**
 
-The main learning focus of v0.6.0 is **series progress tracking, one-to-one relational data, SQL UPSERTs, and additional business-rule handling**.
+The main learning focus of v0.7.0 is **local library searching and filtering, reusable display logic, SQL `LIKE`, `WHERE`, and `ORDER BY`, and reducing duplicated Python code**.
 
 ## Features
 
@@ -25,13 +25,20 @@ The main learning focus of v0.6.0 is **series progress tracking, one-to-one rela
 - Store genres using a normalized many-to-many relationship.
 - Filter the local library by genre.
 - Track the current season and episode for TV series.
+- Search the local library by partial title.
+- Filter saved titles by watch status.
+- View favorite titles.
+- Filter the library by movies or TV series.
+- Display filtered and searched titles using shared reusable display logic.
 
 **Movie statuses**
+
 - Plan to Watch
 - Completed
 - Dropped
 
 **Series statuses**
+
 - Plan to Watch
 - Watching
 - Completed
@@ -41,11 +48,76 @@ Personal ratings use a **1–10** scale and are available only for `Completed` o
 
 Changing a title back to `Plan to Watch`, or a series to `Watching`, clears its existing personal rating.
 
+## Library Search and Views
+
+v0.7.0 expands the local SQLite library with additional search and filtering options.
+
+### Search My Library
+
+Library titles can be searched using partial title matches.
+
+For example:
+
+```text {preview="false"}
+Search: breaking
+
+1. Breaking Bad (2008) [Series] Watching
+```
+
+Library searching uses SQL `LIKE` with `%` wildcards and parameterized queries.
+
+Search results are ordered alphabetically by title.
+
+### Filter by Status
+
+Titles can be filtered by:
+
+```text {preview="false"}
+Currently Watching
+Plan To Watch
+Completed
+Dropped
+```
+
+The selected menu option is mapped to the corresponding database status and queried using SQL `WHERE`.
+
+### Favorites
+
+The favorites view displays titles where:
+
+```text {preview="false"}
+favorite = 1
+```
+
+Favorite results are ordered alphabetically.
+
+### Movies and Series
+
+The library can be filtered by media type:
+
+```text {preview="false"}
+Movies
+Series
+```
+
+A single database function handles both views using the stored TMDB media types:
+
+```text {preview="false"}
+movie
+tv
+```
+
+### Reusable Display Logic
+
+Search results, status filters, favorites, and media-type filters share a reusable title-display function.
+
+This avoids repeating the same formatting logic across multiple library features.
+
 ## Series Progress
 
 TV series can store a single current progress position:
 
-```text
+```text {preview="false"}
 --- Breaking Bad ---
 
 Status: Watching
@@ -57,7 +129,7 @@ Genres: Drama, Crime
 
 Progress is stored as:
 
-```text
+```text {preview="false"}
 current_season
 current_episode
 ```
@@ -77,7 +149,7 @@ Movies do not display or store series progress.
 
 WatchVault currently uses four SQLite tables:
 
-```text
+```text {preview="false"}
 titles
 genres
 title_genres
@@ -88,7 +160,7 @@ series_progress
 
 Genres use a many-to-many relationship:
 
-```text
+```text {preview="false"}
 titles
    ↕
 title_genres
@@ -102,7 +174,7 @@ genres
 
 `series_progress` stores one progress record per series:
 
-```text
+```text {preview="false"}
 titles
    │
    │ 0..1
@@ -119,12 +191,14 @@ SQLite `CHECK` constraints ensure that season and episode numbers are at least `
 
 Progress uses an UPSERT:
 
-```text
+```text {preview="false"}
 No progress exists
-→ INSERT
+        ↓
+      INSERT
 
 Progress already exists
-→ UPDATE the existing row
+        ↓
+UPDATE the existing row
 ```
 
 Foreign-key enforcement is enabled for every SQLite connection.
@@ -136,32 +210,36 @@ Foreign-key enforcement is enabled for every SQLite connection.
 - TMDB API
 - `requests`
 - `python-dotenv`
-- SQL including:
-  - `SELECT`
-  - `INSERT`
-  - `INSERT OR IGNORE`
-  - `UPDATE`
-  - UPSERT with `ON CONFLICT`
-  - `WHERE`
-  - `JOIN`
-  - `ORDER BY`
-  - `CHECK`
-  - Foreign keys
-  - Composite primary keys
-  - `UNIQUE` constraints
+
+SQL currently includes:
+
+- `SELECT`
+- `INSERT`
+- `INSERT OR IGNORE`
+- `UPDATE`
+- UPSERT with `ON CONFLICT`
+- `WHERE`
+- `LIKE`
+- `JOIN`
+- `ORDER BY`
+- `CHECK`
+- Foreign keys
+- Composite primary keys
+- `UNIQUE` constraints
+- Parameterized queries
 
 ## Project Structure
 
-```text
+```text {preview="false"}
 .
-├── api.py          # TMDB API communication
-├── database.py     # SQLite queries and database operations
-├── main.py         # CLI and application flow
-├── schema.sql      # Relational database schema
-├── validation.py   # Reusable input validation
-├── tests/          # Reserved for future automated tests
-├── .env            # Local TMDB token; not committed
-├── watchvault.db   # Generated local database; not committed
+├── api.py              # TMDB API communication
+├── database.py         # SQLite queries and database operations
+├── main.py             # CLI and application flow
+├── schema.sql          # Relational database schema
+├── validation.py       # Reusable input validation
+├── tests/              # Reserved for future automated tests
+├── .env                # Local TMDB token; not committed
+├── watchvault.db       # Generated local database; not committed
 └── .gitignore
 ```
 
@@ -169,11 +247,15 @@ Foreign-key enforcement is enabled for every SQLite connection.
 
 Install the dependencies:
 
-`python -m pip install requests python-dotenv`
+```text {preview="false"}
+python -m pip install requests python-dotenv
+```
 
 Create a `.env` file in the project root:
 
-`TMDB_TOKEN=your_token`
+```text {preview="false"}
+TMDB_TOKEN=your_token
+```
 
 Replace `your_token` with your TMDB API Read Access Token.
 
@@ -183,11 +265,13 @@ Replace `your_token` with your TMDB API Read Access Token.
 
 From the project root:
 
-`python main.py`
+```text {preview="false"}
+python main.py
+```
 
 The main menu provides:
 
-```text
+```text {preview="false"}
 --- WatchVault ---
 
 1. Search for a movie or series
@@ -197,9 +281,21 @@ The main menu provides:
 
 Inside **My Library**:
 
-```text
+```text {preview="false"}
 1. View All Titles
-2. Filter By Genre
+2. Search My Library
+3. Filter By Status
+4. Filter By Genre
+5. My Favorites
+6. Filter by Media Type
+7. Back
+```
+
+The Media Type submenu provides:
+
+```text {preview="false"}
+1. Movies
+2. Series
 3. Back
 ```
 
@@ -207,18 +303,17 @@ Movies can manage status, favorite state, and personal rating.
 
 Series additionally provide:
 
-```text
-4. Update Progress
-5. Back
+```text {preview="false"}
+Update Progress
+Back
 ```
 
-Progress is persisted locally and remains available after restarting WatchVault.
+Library data and series progress are persisted locally and remain available after restarting WatchVault.
 
 ## Short Roadmap
 
 Future goals include:
 
-- Library search, filtering, and additional views
-- External TMDB metadata refreshing
+- External TMDB metadata refreshing and improved series progress handling
 - JSON backup and import
 - Automated testing, cleanup, documentation, and a v1.0 release

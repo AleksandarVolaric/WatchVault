@@ -26,6 +26,10 @@ from database import (
     get_titles_by_genre,
     set_series_progress,
     get_series_progress,
+    search_library,
+    get_titles_by_status,
+    get_favorite_titles,
+    get_titles_by_media_type,
 )
 
 STATUS_LABELS = {
@@ -133,6 +137,34 @@ def search_title_flow():
 
     elif choice == 2:
         return
+
+
+def display_titles(titles):
+    for number, row in enumerate (titles, start=1):
+        (
+            id, 
+            tmdb_id, 
+            name, 
+            media_type, 
+            release_year, 
+            status, 
+            favorite, 
+            personal_rating,
+        ) = row
+        if media_type == "movie":
+            display_type = "Movie"
+        else:
+            display_type = "Series"
+
+        if release_year is None:
+            display_year = "Unknown"
+        else:
+            display_year = release_year
+
+        display_status = STATUS_LABELS[status]
+
+        print(f"{number}. {name} ({display_year}) [{display_type}] {display_status}")
+
 
 
 # LIBRARY FLOW
@@ -327,22 +359,103 @@ def view_all_titles():
         return
 
 
+def search_library_flow():
+    search_text = get_non_empty_text("Enter the movie or series title: ")
+    titles = search_library(search_text)
+
+    if not titles:
+        print("There are no movies or series with that name.")
+        return
+    print("\n--- Search Results ---")
+
+    display_titles(titles)
+
+
+def filter_by_status():
+    print("\n--- Filter by Status ---")
+    print("1. Currently Watching")
+    print("2. Plan To Watch")
+    print("3. Completed")
+    print("4. Dropped")
+    choice = get_menu_choice("Choose an option: ", 1, 4)
+
+    statuses = ["watching", "plan_to_watch", "completed", "dropped"]
+    selected_status = statuses[choice - 1]
+    titles = get_titles_by_status(selected_status)
+
+    if not titles:
+        print("There are no movies or series with that status.")
+        return
+    
+    display_titles(titles)
+
+
+def view_favorites():
+    titles = get_favorite_titles()
+    if not titles:
+        print("You have no favorite titles.")
+        return
+
+    print("\n--- My Favorites ---")
+
+    display_titles(titles)
+
+
+def filter_by_media_type():
+    print("1. Movies")
+    print("2. Series")
+    print("3. Back")
+    choice = get_menu_choice("Choose an option: ", 1, 3)
+
+    if choice == 3:
+        return
+
+    media_types = ["movie", "tv"]
+    selected_media_type = media_types[choice - 1]
+    titles = get_titles_by_media_type(selected_media_type)
+
+    if not titles:
+        print("No titles found for this media type.")
+        return
+
+    display_titles(titles)
+
+
+#LIBRARY OPTIONS
 def library_menu():
     print("\n--- My Library ---")
     print("1. View All Titles")
-    print("2. Filter By Genre")
-    print("3. Back")
+    print("2. Search My Library")
+    print("3. Filter By Status")
+    print("4. Filter By Genre")
+    print("5. My Favorites")
+    print("6. Filter by Media Type")
+    print("7. Back")
 
-    choice = get_menu_choice("Choose an option: ", 1, 3)
+    choice = get_menu_choice("Choose an option: ", 1, 7)
 
     if choice == 1:
         view_all_titles()
 
     elif choice == 2:
-        filter_by_genre()
+        search_library_flow()
 
     elif choice == 3:
+        filter_by_status()
+
+    elif choice == 4:
+        filter_by_genre()
+
+    elif choice == 5:
+        view_favorites()
+
+    elif choice == 6:
+        filter_by_media_type()
+
+    elif choice == 7:
         return
+
+    
 # 2. My Library
 # - View all titles        +
 # - Edit status            +
@@ -350,13 +463,14 @@ def library_menu():
 # - Set personal rating    +
 # - Filter by genre        +
 # - Track series progress  +
+# - Search my library      +
+# - Filter by status       +
+# - Favorites view         +
+# - Movies only            +
+# - Series only            +
 #
 # Later:
-# - Search my library
-# - Filter by status
-# - Favorites view
-# - Movies only
-# - Series only
+# Fix completed/progress issue with series
 
 # 3. Exit
 

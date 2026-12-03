@@ -224,3 +224,94 @@ def get_series_progress(title_id):
         )
         row = cursor.fetchone()
         return row
+
+
+def search_library(search_text):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT
+                id,
+                tmdb_id,
+                title,
+                media_type,
+                release_year,
+                status,
+                favorite,
+                personal_rating
+            FROM titles
+            WHERE title LIKE ?
+            ORDER BY title
+            """,
+            (f"%{search_text}%",)
+        )
+        rows = cursor.fetchall()
+        return rows
+
+
+def get_titles_by_status(status):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT
+                id,
+                tmdb_id,
+                title,
+                media_type,
+                release_year,
+                status,
+                favorite,
+                personal_rating
+            FROM titles
+            WHERE status = ?
+            ORDER BY title
+            """,
+            (status,)
+        )
+        rows = cursor.fetchall()
+        return rows
+
+
+def get_favorite_titles():
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT
+                id,
+                tmdb_id,
+                title,
+                media_type,
+                release_year,
+                status,
+                favorite,
+                personal_rating
+            FROM titles
+            WHERE favorite = 1
+            ORDER BY title
+            """
+        )
+        rows = cursor.fetchall()
+        return rows
+
+
+def get_titles_by_media_type(media_type):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT
+                id,
+                tmdb_id,
+                title,
+                media_type,
+                release_year,
+                status,
+                favorite,
+                personal_rating
+            FROM titles
+            WHERE media_type = ?
+            ORDER BY title
+            """,
+            (media_type,)
+        )
+        rows = cursor.fetchall()
+        return rows
