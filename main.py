@@ -30,6 +30,7 @@ from database import (
     get_titles_by_status,
     get_favorite_titles,
     get_titles_by_media_type,
+    refresh_title_metadata,
 )
 
 STATUS_LABELS = {
@@ -74,6 +75,7 @@ def search_title_flow():
     selected_result = results[choice - 1]
     selected_id = selected_result["id"]
     selected_media_type = selected_result["media_type"]
+    existing_title_id = get_title_id(selected_id, selected_media_type)
 
     details = get_title_details(selected_id, selected_media_type)
 
@@ -115,26 +117,34 @@ def search_title_flow():
     print(f"TMDB Rating: {rating:.1f}/10")
     print("\nOverview:")
     print(overview)
-    print("\n1. Add to Library")
-    print("2. Back")
+
+    if existing_title_id is None:
+        print("\n1. Add to Library")
+        print("2. Back")
+    else:
+        print("\n1. Refresh Metadata")
+        print("2. Back")
 
     choice = get_menu_choice("Enter your choice (1 or 2): ", 1, 2)
     if choice == 1:
-        added = add_title(selected_id, title, selected_media_type, release_year)
-        if added:
-            title_id = get_title_id(selected_id, selected_media_type)
+        if existing_title_id is None:
+            added = add_title(selected_id, title, selected_media_type, release_year)
+            if added:
+                title_id = get_title_id(selected_id, selected_media_type)
 
-            for genre in genres:
-                genre_tmdb_id = genre["id"]
-                genre_name = genre["name"]
-                add_genre(genre_tmdb_id, genre_name)
-                genre_id = get_genre_id(genre_tmdb_id)
-                add_title_genre(title_id, genre_id)
+                for genre in genres:
+                    genre_tmdb_id = genre["id"]
+                    genre_name = genre["name"]
+                    add_genre(genre_tmdb_id, genre_name)
+                    genre_id = get_genre_id(genre_tmdb_id)
+                    add_title_genre(title_id, genre_id)
 
-            print(f"{title} was added to your library.")
+                print(f"{title} was added to your library.")
+            else:
+                print(f"{title} is already in your library.")
         else:
-            print(f"{title} is already in your library.")
-
+            refresh_title_metadata(existing_title_id, title, release_year, genres)
+            print(f"Metadata refreshed successfully for {title}.")
     elif choice == 2:
         return
 
@@ -321,11 +331,73 @@ def view_all_titles():
             statuses = ["plan_to_watch", "watching", "completed", "dropped"]
 
         print("\n--- Change Status ---")
+
         for number, status in enumerate(statuses, start=1):
             print(f"{number}. {STATUS_LABELS[status]}")
 
-        status_choice = get_menu_choice("Choose a status: ", 1, len(statuses))
+        status_choice = get_menu_choice(
+            "Choose a status: ", 1, len(statuses)
+        )
+
         selected_status = statuses[status_choice - 1]
+
+        if selected_media_type == "tv" and selected_status == "completed":
+
+            series_progress = get_series_progress(selected_id)
+
+            if series_progress is None:
+                print("\nNo saved progress found.")
+
+                print("1. Enter final progress")
+                print("2. Complete without progress")
+                print("3. Cancel")
+
+                progress_choice = get_menu_choice(
+                    "Choose an option: ", 1, 3
+                )
+
+                if progress_choice == 3:
+                    return
+
+                elif progress_choice == 1:
+                    season = get_positive_number(
+                        "Enter the final season: "
+                    )
+                    episode = get_positive_number(
+                        "Enter the final episode: "
+                    )
+
+                    set_series_progress(selected_id, season, episode)
+
+            else:
+                current_season, current_episode = series_progress
+
+                print(
+                    f"\nCurrent saved progress: "
+                    f"S{current_season:02}E{current_episode:02}"
+                )
+
+                print("1. Keep saved progress")
+                print("2. Update progress")
+                print("3. Cancel")
+
+                progress_choice = get_menu_choice(
+                    "Choose an option: ", 1, 3
+                )
+
+                if progress_choice == 3:
+                    return
+
+                elif progress_choice == 2:
+                    season = get_positive_number(
+                        "Enter the updated season: "
+                    )
+                    episode = get_positive_number(
+                        "Enter the updated episode: "
+                    )
+
+                    set_series_progress(selected_id, season, episode)
+
         update_status(selected_id, selected_status)
 
         if selected_status == "plan_to_watch" or selected_status == "watching":
@@ -454,25 +526,6 @@ def library_menu():
 
     elif choice == 7:
         return
-
-    
-# 2. My Library
-# - View all titles        +
-# - Edit status            +
-# - Toggle favorite        +
-# - Set personal rating    +
-# - Filter by genre        +
-# - Track series progress  +
-# - Search my library      +
-# - Filter by status       +
-# - Favorites view         +
-# - Movies only            +
-# - Series only            +
-#
-# Later:
-# Fix completed/progress issue with series
-
-# 3. Exit
 
 
 

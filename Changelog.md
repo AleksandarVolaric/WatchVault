@@ -2,7 +2,44 @@
 
 All notable changes to WatchVault will be documented in this file.
 
-Detailed changelog entries begin with v0.7.0. Earlier versions are summarized by their primary development milestone.
+Detailed changelog entries begin with v0.8.0. Earlier versions are summarized by their primary development milestone.
+
+## v0.8.0 - Metadata Refresh and Data Preservation
+
+### Added
+
+- Existing-title detection using TMDB ID and media type.
+- Metadata refresh option for titles already stored in the local library.
+- External metadata refreshing for:
+  - Title
+  - Release year
+  - Genres
+- Genre relationship replacement using the latest TMDB genre data.
+- Genre metadata updating using SQL UPSERT behavior.
+- Multi-step metadata refreshing within a single SQLite transaction.
+- Improved series completion flow with options to preserve or update saved progress.
+- Final progress entry when completing a series without previously saved progress.
+- Cancel options that prevent unwanted series completion changes.
+
+### Changed
+
+- Existing TMDB titles now offer **Refresh Metadata** instead of attempting another library insert.
+- `get_title_id()` now safely returns `None` when a title is not found.
+- Completing a series no longer requires losing or ignoring the last known progress position.
+- Genre relationships are rebuilt during metadata refresh while shared genre records remain available to other titles.
+- Genre names can be updated when TMDB metadata changes.
+- External metadata updates now preserve personal WatchVault data:
+  - Watch status
+  - Favorite state
+  - Personal rating
+  - Series progress
+
+### Technical
+
+- Added SQL `DELETE` for replacing title-to-genre relationships.
+- Added another use of `ON CONFLICT ... DO UPDATE` for refreshed genre metadata.
+- Combined title, release-year, and genre refreshing into one database transaction.
+- Reused existing internal SQLite IDs and foreign-key relationships when rebuilding refreshed metadata.
 
 ## v0.7.0 - Library Search and Views
 

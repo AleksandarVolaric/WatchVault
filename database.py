@@ -134,6 +134,8 @@ def get_title_id(tmdb_id, media_type):
             (tmdb_id, media_type)
         )
         row = cursor.fetchone()
+        if row is None:
+            return None
         return row[0]
 
 
@@ -315,3 +317,57 @@ def get_titles_by_media_type(media_type):
         )
         rows = cursor.fetchall()
         return rows
+
+
+def refresh_title_metadata(title_id, title, release_year, genres):
+    with get_connection() as connection:
+        connection.execute(
+            """
+            UPDATE titles
+            SET title = ?,
+                release_year = ?
+            WHERE id = ?
+            """,
+            (title, release_year, title_id)
+        )
+
+        connection.execute(
+            """
+            DELETE FROM title_genres
+            WHERE title_id = ?
+            """,
+            (title_id,)
+        )
+
+        for genre in genres:
+            genre_tmdb_id = genre["id"]
+            genre_name = genre["name"]
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO genres(tmdb_id, name)
+                VALUES (?, ?)
+                ON CONFLICT(tmdb_id) DO UPDATE SET
+                name = excluded.name
+                """,
+                (genre_tmdb_id, genre_name)
+            )
+
+            cursor = connection.execute(
+                """
+                SELECT id
+                FROM genres
+                WHERE tmdb_id = ?
+                """,
+                (genre_tmdb_id,)
+            )
+
+            row = cursor.fetchone()
+            genre_id = row[0]
+
+            connection.execute(
+                """
+                INSERT INTO title_genres(title_id, genre_id)
+                VALUES (?, ?)
+                """,
+                (title_id, genre_id)
+            )
