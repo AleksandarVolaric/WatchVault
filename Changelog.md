@@ -2,7 +2,75 @@
 
 All notable changes to WatchVault will be documented in this file.
 
-Detailed changelog entries begin with v0.8.0. Earlier versions are summarized by their primary development milestone.
+Detailed changelog entries begin with v0.7.0. Earlier versions are summarized by their primary development milestone.
+
+
+## v0.9.0 - JSON Backup and Library Restoration
+
+### Added
+
+- JSON library export and import functionality.
+- New `backup.py` module for backup management.
+- Backup / Restore submenu in the main CLI.
+- Timestamped JSON backup filenames with microsecond precision.
+- Exclusive file creation to prevent overwriting existing backups.
+- Numbered selection menu for available backup files.
+- Backup format version and UTC export timestamp.
+- Export of complete library information, including:
+  - Movies and TV series
+  - TMDB IDs and media types
+  - Titles and release years
+  - Watch statuses
+  - Favorites and personal ratings
+  - Genres and their TMDB IDs
+  - Series progress
+- Import confirmation before modifying the database.
+- Offline library restoration without requiring TMDB API access.
+
+### Changed
+
+- Existing titles are updated using backup information during import.
+- Missing titles are inserted automatically.
+- Titles absent from the backup remain unchanged.
+- Genre relationships are rebuilt using the imported data.
+- Existing series progress is updated or removed to match the backup.
+- Internal SQLite IDs are regenerated when necessary rather than copied from JSON backups.
+- Backup files are excluded from Git tracking.
+
+### Validation and Error Handling
+
+- Added backup format and JSON structure validation.
+- Added required-field and data-type validation.
+- Added validation for title identities, statuses, ratings, favorites, genres and series progress.
+- Added cross-field validation for WatchVault business rules.
+- Added duplicate title detection using Python sets.
+- Added handling for missing backup files and malformed JSON.
+- Added import cancellation before database changes begin.
+
+### Technical
+
+- Added JSON serialization and deserialization using Python's built-in `json` module.
+- Added timestamp generation using `datetime`.
+- Added backup-file discovery using `pathlib`.
+- Implemented transaction-based restoration across related SQLite tables.
+- Added INSERT/UPDATE handling for existing and new titles.
+- Added genre UPSERT operations and relationship reconstruction.
+- Added series-progress UPSERT and DELETE operations.
+- Preserved SQLite foreign-key relationships during restoration.
+
+### Testing
+
+- Tested JSON export and import with populated and empty libraries.
+- Verified restoration of titles, genres, personal data and series progress.
+- Verified repeated imports do not create duplicate titles.
+- Verified existing-title updates restore backup values.
+- Verified removal of saved progress when the backup contains `null`.
+- Tested missing-file and malformed-JSON handling.
+- Verified SQLite transaction rollback behavior.
+- Tested timestamped backup creation and file selection.
+- Verified import cancellation.
+- Completed manual regression testing of existing library features and TMDB metadata refresh.
+
 
 ## v0.8.0 - Metadata Refresh and Data Preservation
 

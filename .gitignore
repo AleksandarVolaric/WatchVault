@@ -10,3 +10,5 @@ __pycache__/
 *.db-journal
 watchvault.db
 test_watchvault.db
+watchvault_backup.json
+watchvault_backup*.json

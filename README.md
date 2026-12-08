@@ -2,9 +2,9 @@
 
 WatchVault is a Python command-line learning project for searching movies and TV series with the TMDB API and managing a personal library in a local SQLite database.
 
-**Current version: v0.8.0**
+**Current version: v0.9.0**
 
-The main learning focus of v0.8.0 is **refreshing external API metadata, preserving personal user data during updates, coordinating related SQL operations, and using transactions for multi-step database changes**.
+The main learning focus of v0.9.0 is **JSON serialization, backup and restoration, input validation, relational data reconstruction, and transaction-safe database operations**.
 
 ## Features
 
@@ -12,27 +12,27 @@ The main learning focus of v0.8.0 is **refreshing external API metadata, preserv
 
 - Search for movies and TV series through TMDB.
 - Display numbered search results with title, year, and media type.
-- Select a result and request detailed information using its TMDB ID.
+- Select a result and retrieve detailed information using its TMDB ID.
 - Display genres, TMDB rating, overview, runtime for movies, and season count for series.
 - Handle missing dates, empty results, timeouts, network errors, and HTTP/API errors.
-- Detect whether a selected TMDB title already exists in the local WatchVault library.
-- Offer metadata refreshing for existing titles instead of attempting to add duplicates.
+- Detect whether a selected title already exists in the local library.
+- Refresh external metadata for existing titles without overwriting personal tracking information.
 
 ### Local Library
 
 - Save selected titles to a persistent SQLite database.
 - Prevent duplicate titles using TMDB ID and media type.
-- View and manage saved titles.
+- View and manage saved movies and TV series.
 - Store watch status, favorite state, and personal rating.
 - Store genres using a normalized many-to-many relationship.
-- Filter the local library by genre.
 - Track the current season and episode for TV series.
 - Search the local library using partial title matches.
 - Filter saved titles by watch status.
+- Filter titles by genre.
 - View favorite titles.
 - Filter the library by movies or TV series.
-- Display filtered and searched titles using shared reusable display logic.
-- Refresh external TMDB metadata while preserving personal library data.
+- Refresh external metadata while preserving personal information.
+- Export and import the library using portable JSON backup files.
 
 **Movie statuses**
 
@@ -47,346 +47,394 @@ The main learning focus of v0.8.0 is **refreshing external API metadata, preserv
 - Completed
 - Dropped
 
-Personal ratings use a **1–10** scale and are available only for `Completed` or `Dropped` titles.
+Personal ratings use a **1–10 scale** and are available only for Completed or Dropped titles.
 
-Changing a title back to `Plan to Watch`, or a series to `Watching`, clears its existing personal rating.
+Changing a title back to Plan to Watch, or a series to Watching, clears its existing personal rating.
 
 ## Library Search and Views
 
-The local SQLite library provides several search and filtering views.
+The local SQLite library provides several search and filtering options.
 
 ### Search My Library
 
-Library titles can be searched using partial title matches.
+Saved titles can be searched using partial title matches.
 
-For example:
-
-```text {preview="false"}
-Search: breaking
-
-1. Breaking Bad (2008) [Series] Watching
-```
+For example, searching for `breaking` can return Breaking Bad.
 
 Library searching uses SQL `LIKE` with `%` wildcards and parameterized queries.
 
-Search results are ordered alphabetically by title.
+Results are ordered alphabetically by title.
 
 ### Filter by Status
 
 Titles can be filtered by:
 
-```text {preview="false"}
-Currently Watching
-Plan To Watch
-Completed
-Dropped
-```
+- Currently Watching
+- Plan to Watch
+- Completed
+- Dropped
 
-The selected menu option is mapped to the corresponding database status and queried using SQL `WHERE`.
+The selected option is mapped to the corresponding database status and queried using SQL `WHERE`.
 
 ### Favorites
 
 The favorites view displays titles marked as favorites.
 
-Favorite results are ordered alphabetically.
+Results are ordered alphabetically.
 
 ### Movies and Series
 
-The library can be filtered by media type:
+The library can be filtered by media type.
 
-```text {preview="false"}
-Movies
-Series
-```
-
-A single database function handles both views using the stored TMDB media types:
-
-```text {preview="false"}
-movie
-tv
-```
+WatchVault uses the TMDB media types `movie` and `tv`.
 
 ### Reusable Display Logic
 
 Library searches, status filters, favorites, and media-type filters share reusable title-display logic.
 
-This avoids repeating the same formatting code across multiple library features.
+This reduces duplicated formatting code across the application.
+
+## JSON Backup and Restore
+
+v0.9.0 introduces portable JSON backups for the local WatchVault library.
+
+Backups contain the information needed to reconstruct saved movies, TV series, genres, personal tracking data, and series progress.
+
+Importing backups does not require an internet connection or access to the TMDB API.
+
+### Export Library
+
+The export feature retrieves saved information from SQLite and converts it into a structured JSON document.
+
+The export process follows:
+
+**SQLite → Python dictionaries and lists → JSON**
+
+Each backup contains:
+
+- Backup format version
+- UTC export timestamp
+- Saved movies and TV series
+- TMDB IDs and media types
+- Titles and release years
+- Watch statuses
+- Favorite states
+- Personal ratings
+- Genres with TMDB IDs and names
+- Series progress, when available
+
+Backup filenames include a timestamp with microsecond precision.
+
+Example filename:
+
+`watchvault_backup_20261208_143521_487134.json`
+
+Backups use exclusive file creation to prevent accidentally overwriting an existing file with the same name.
+
+### Backup Structure
+
+The JSON format uses a top-level dictionary containing:
+
+- `backup_version`
+- `exported_at`
+- `titles`
+
+Each title is represented as a dictionary containing its metadata and personal tracking information.
+
+Genres are stored as a nested list of dictionaries.
+
+Series progress is stored as a nested dictionary containing season and episode numbers.
+
+When no progress exists, the value is `null`.
+
+Internal SQLite IDs are excluded from backups because they are specific to individual database installations.
+
+Instead, WatchVault uses TMDB IDs and media types to identify titles during restoration.
+
+### Import Library
+
+The import feature allows users to restore saved information from a JSON backup.
+
+Available backup files are displayed in a numbered selection menu.
+
+After selecting a backup, WatchVault:
+
+1. Reads the JSON file.
+2. Validates its structure and contents.
+3. Checks for duplicate title identities.
+4. Requests confirmation before modifying SQLite.
+5. Restores the library using database transactions.
+
+The import process follows:
+
+**JSON → Python dictionaries and lists → SQLite**
+
+### Import Behavior
+
+WatchVault uses an update-or-insert restoration strategy.
+
+- Titles missing from the database are inserted.
+- Existing titles are updated using the backup information.
+- Titles absent from the backup remain untouched.
+- Genre relationships are rebuilt using the backup data.
+- Series progress is restored when present.
+- Existing progress is removed when the backup explicitly contains `null`.
+
+Existing titles are identified using their TMDB ID and media type.
+
+The importer does not require confirmation for every individual title.
+
+Instead, users confirm the restoration once before database modifications begin.
+
+### Backup Validation
+
+Before restoration, WatchVault validates the backup's structure and data.
+
+Validation includes:
+
+- Supported backup format version
+- Valid JSON root structure
+- Titles stored as a list
+- Required title fields
+- Positive integer TMDB IDs
+- Non-empty title names
+- Supported media types
+- Valid release years or `null`
+- Supported watch statuses
+- Favorite values of `0` or `1`
+- Personal ratings between 1 and 10 or `null`
+- Valid genre lists and dictionaries
+- Positive integer genre IDs
+- Non-empty genre names
+- Valid series progress or `null`
+- Duplicate title detection
+
+Cross-field validation also checks WatchVault's business rules:
+
+- Movies cannot have series progress.
+- Movies cannot use the Watching status.
+- Personal ratings are only allowed for Completed or Dropped titles.
+
+The importer handles missing backup files and malformed JSON.
+
+### Transaction Safety
+
+Database restoration uses one SQLite connection and transaction for the complete import.
+
+Restoration includes:
+
+1. Inserting or updating titles.
+2. Restoring personal tracking information.
+3. Rebuilding genre relationships.
+4. Inserting or updating genres.
+5. Restoring or removing series progress.
+
+If an SQL operation raises an error during the transaction, SQLite rolls back the changes made within that transaction.
+
+This prevents partially committed library restorations.
 
 ## Metadata Refresh
 
-v0.8.0 adds metadata refreshing for titles that already exist in the local WatchVault library.
+Existing titles can refresh their external TMDB metadata without losing personal tracking information.
 
-Titles are recognized using their:
+WatchVault identifies existing titles using:
 
-```text {preview="false"}
-TMDB ID + media type
-```
+**TMDB ID + media type**
 
-When a selected TMDB title is not yet stored locally, WatchVault offers:
+New titles offer Add to Library.
 
-```text {preview="false"}
-1. Add to Library
-2. Back
-```
+Existing titles offer Refresh Metadata.
 
-When the selected title already exists, WatchVault instead offers:
-
-```text {preview="false"}
-1. Refresh Metadata
-2. Back
-```
-
-Refreshing updates external metadata including:
+Refreshing updates:
 
 - Title
 - Release year
 - Genres
 
-Personal WatchVault data is preserved:
+Personal information remains unchanged:
 
 - Watch status
 - Favorite state
 - Personal rating
 - Series progress
 
-WatchVault does not automatically change personal state when external metadata changes.
-
-For example, refreshing a completed series does not automatically change it back to `Watching`.
-
-The user remains responsible for deciding how personal tracking state should change.
-
 ### Genre Refresh
 
-Genres are refreshed together with title metadata.
+Genre relationships are replaced using the latest TMDB information.
 
-Existing genre relationships for the selected title are removed and rebuilt using the latest TMDB genre data.
+Genre records are inserted when missing or updated when their names change.
 
-Genre records are inserted when missing or updated when their TMDB genre name changes.
-
-Only the selected title's relationships are replaced. Genre records that may still be used by other titles are preserved.
+Shared genre records remain available to other titles.
 
 ### Metadata Refresh Transaction
 
-Title metadata and genre relationships are refreshed using the same SQLite connection and transaction.
+Title metadata and genre relationships are refreshed within the same SQLite transaction.
 
-The refresh performs several related operations:
-
-```text {preview="false"}
-Update title and release year
-        ↓
-Remove old title-genre relationships
-        ↓
-Insert or update current genres
-        ↓
-Retrieve local genre IDs
-        ↓
-Rebuild title-genre relationships
-```
-
-These changes are treated as one database operation rather than several unrelated updates.
-
-Personal tracking fields are not included in the refresh SQL and therefore remain unchanged.
+This ensures that related metadata changes are committed together or rolled back if an SQL error occurs.
 
 ## Series Progress
 
-TV series can store a single current progress position:
+TV series can store a single current progress position.
 
-```text {preview="false"}
---- Breaking Bad ---
+For example:
 
-Status: Watching
-Progress: S04E12
-Favorite: No
-Personal Rating: Not rated
-Genres: Drama, Crime
-```
+**Breaking Bad**
 
-Progress is stored as:
+- Status: Watching
+- Progress: S04E12
+- Favorite: No
+- Personal Rating: Not rated
+- Genres: Drama, Crime
 
-```text {preview="false"}
-current_season
-current_episode
-```
+Progress is stored using:
 
-Season and episode values must both be positive integers.
+- `current_season`
+- `current_episode`
+
+Both values must be positive integers.
 
 Updating progress automatically:
 
-- Saves the new season and episode.
-- Changes the series status to `Watching`.
+- Saves the selected season and episode.
+- Changes the series status to Watching.
 - Clears an existing personal rating.
 - Preserves favorites and genres.
 
-Movies do not display or store series progress.
+Movies do not support series progress.
 
 ### Completing a Series
 
-v0.8.0 improves the relationship between series progress and the `Completed` status.
+When a series already has saved progress, changing its status to Completed offers:
 
-When a series already has saved progress and is changed to `Completed`, WatchVault allows the user to:
-
-```text {preview="false"}
 1. Keep saved progress
 2. Update progress
 3. Cancel
-```
 
-This allows the final watched position to be corrected before completion without automatically deleting existing progress.
+When no progress exists, WatchVault offers:
 
-When no progress exists, WatchVault allows the user to:
-
-```text {preview="false"}
 1. Enter final progress
 2. Complete without progress
 3. Cancel
-```
 
-Series progress is preserved after completion.
+Series progress can remain saved after completion.
 
-This means a completed series can retain the last known watched position if additional seasons or episodes are released later.
+This allows WatchVault to preserve the last known watched position even when a series receives additional seasons or episodes later.
 
 ## Database
 
-WatchVault currently uses four SQLite tables:
+WatchVault uses four SQLite tables:
 
-```text {preview="false"}
-titles
-genres
-title_genres
-series_progress
-```
+- `titles`
+- `genres`
+- `title_genres`
+- `series_progress`
 
-### Genre Relationship
+### Genre Relationships
 
-Genres use a many-to-many relationship:
+Genres use a many-to-many relationship.
 
-```text {preview="false"}
-titles
-   ↕
-title_genres
-   ↕
-genres
-```
+The `title_genres` table connects titles and genres using foreign keys.
 
-`title_genres` uses foreign keys and a composite primary key to connect titles and genres without duplicate relationships.
+A composite primary key prevents duplicate title-to-genre relationships.
 
-Metadata refreshing replaces only the relevant title's relationships rather than deleting shared genre records.
+### Series Progress Relationships
 
-### Series Progress Relationship
+The `series_progress` table stores at most one progress record per title.
 
-`series_progress` stores one progress record per series:
+Its `title_id` is both a primary key and a foreign key referencing `titles(id)`.
 
-```text {preview="false"}
-titles
-   │
-   │ 0..1
-   ↓
-series_progress
-```
+SQLite `CHECK` constraints require season and episode numbers to be at least 1.
 
-`series_progress.title_id` is both:
+Progress updates use SQL UPSERT operations.
 
-- A primary key, preventing multiple progress rows for the same title.
-- A foreign key referencing `titles(id)`.
+### Database Transactions
 
-SQLite `CHECK` constraints ensure that season and episode numbers are at least `1`.
+Multi-step metadata refreshes and library restorations use SQLite transactions.
 
-Progress uses an UPSERT:
+Related operations are committed together when successful.
 
-```text {preview="false"}
-No progress exists
-        ↓
-      INSERT
+If an SQL error occurs, the transaction is rolled back.
 
-Progress already exists
-        ↓
-UPDATE the existing row
-```
-
-Foreign-key enforcement is enabled for every SQLite connection.
+Foreign-key enforcement is enabled for SQLite connections.
 
 ## Technologies
 
 - Python
-- SQLite and Python's built-in `sqlite3`
+- SQLite
+- Python's built-in `sqlite3`
 - TMDB API
 - `requests`
 - `python-dotenv`
+- `json`
+- `datetime`
+- `pathlib`
 
-SQL currently includes:
+SQL concepts used throughout the project include:
 
 - `SELECT`
 - `INSERT`
-- `INSERT OR IGNORE`
 - `UPDATE`
 - `DELETE`
-- UPSERT with `ON CONFLICT`
+- `INSERT OR IGNORE`
+- UPSERT using `ON CONFLICT`
 - `WHERE`
 - `LIKE`
 - `JOIN`
 - `ORDER BY`
-- `CHECK`
 - Foreign keys
 - Composite primary keys
 - `UNIQUE` constraints
+- `CHECK` constraints
 - Parameterized queries
 - Multi-step transactions
 
 ## Project Structure
 
-```text {preview="false"}
-.
-├── api.py              # TMDB API communication
-├── database.py         # SQLite queries and database operations
-├── main.py             # CLI and application flow
-├── schema.sql          # Relational database schema
-├── validation.py       # Reusable input validation
-├── tests/              # Reserved for future automated tests
-├── .env                # Local TMDB token; not committed
-├── watchvault.db       # Generated local database; not committed
-├── CHANGELOG.md        # Version history
-└── .gitignore
-```
+- **`main.py`**: CLI menus and application flow
+- **`database.py`**: SQLite queries and database operations
+- **`api.py`**: TMDB API communication
+- **`validation.py`**: Reusable input validation
+- **`backup.py`**: JSON backup and restoration
+- **`schema.sql`**: Relational database schema
+- **`tests/`**: Reserved for future automated tests
+- **`.env`**: Local TMDB token, not committed
+- **`watchvault.db`**: Generated local database, not committed
+- **`CHANGELOG.md`**: Version history
+- **`.gitignore`**: Git exclusions
+
+Timestamped JSON backup files are also excluded from Git.
 
 ## Setup
 
-Install the dependencies:
+Install the required dependencies:
 
-```text {preview="false"}
-python -m pip install requests python-dotenv
-```
+`python -m pip install requests python-dotenv`
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root.
 
-```text {preview="false"}
-TMDB_TOKEN=your_token
-```
+Add your TMDB API Read Access Token:
 
-Replace `your_token` with your TMDB API Read Access Token.
+`TMDB_TOKEN=your_token`
 
-**Never commit your real TMDB token.**
+Replace `your_token` with your actual TMDB token.
+
+**Never commit your real API token.**
 
 ## Run
 
 From the project root:
 
-```text {preview="false"}
-python main.py
-```
+`python main.py`
 
 The main menu provides:
 
-```text {preview="false"}
---- WatchVault ---
-
 1. Search for a movie or series
 2. My Library
-3. Exit
-```
+3. Backup / Restore
+4. Exit
 
-Inside **My Library**:
+### My Library
 
-```text {preview="false"}
 1. View All Titles
 2. Search My Library
 3. Filter By Status
@@ -394,20 +442,53 @@ Inside **My Library**:
 5. My Favorites
 6. Filter by Media Type
 7. Back
-```
 
-Movies can manage status, favorite state, and personal rating.
+### Backup / Restore
 
-Series additionally provide progress tracking.
+1. Export Library
+2. Import Library
+3. Back
 
-Library data, personal tracking state, genre relationships, and series progress are persisted locally and remain available after restarting WatchVault.
+Export creates a timestamped JSON backup.
+
+Import displays available backups, validates the selected file, and requests confirmation before restoration.
+
+Library data is stored locally and remains available after restarting WatchVault.
+
+## Testing
+
+v0.9.0 was tested manually using isolated SQLite databases.
+
+Completed tests include:
+
+- Exporting populated libraries
+- Exporting empty libraries
+- Importing into empty databases
+- Restoring title information
+- Restoring genres and relationships
+- Restoring series progress
+- Importing the same backup repeatedly
+- Updating existing titles
+- Removing progress when the backup contains `null`
+- Handling missing backup files
+- Handling malformed JSON
+- Testing SQLite transaction rollback behavior
+- Creating timestamped backups
+- Selecting and cancelling imports
+- Regression testing existing library features
+- Regression testing TMDB metadata refreshing
+
+Automated testing and more extensive edge-case coverage remain planned for v1.0.0.
 
 ## Short Roadmap
 
-Future goals include:
+### v1.0.0: Final Release Preparation
 
-- JSON backup and import
-- Automated testing and isolated test databases
-- Final code cleanup and documentation
+- Automated testing with pytest
+- Isolated test databases
+- Final code review and cleanup
+- Improved error handling where necessary
 - `requirements.txt` and `.env.example`
-- Manual regression testing and a v1.0.0 release
+- Documentation improvements
+- Final regression testing
+- Stable v1.0.0 release

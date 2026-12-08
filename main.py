@@ -1,3 +1,8 @@
+from backup import (
+    export_library,
+    import_library,
+)
+
 from validation import (
     get_non_empty_text, 
     get_menu_choice,
@@ -528,6 +533,21 @@ def library_menu():
         return
 
 
+def backup_menu():
+    print("\n--- Backup / Restore ---")
+    print("1. Export Library")
+    print("2. Import Library")
+    print("3. Back")
+
+    choice = get_menu_choice("Choose an option: ", 1, 3)
+
+    if choice == 1:
+        export_library()
+    elif choice == 2:
+        import_library()
+    elif choice == 3:
+        return
+
 
 # MAIN
 def main():
@@ -537,14 +557,17 @@ def main():
         print("\n--- WatchVault ---")
         print("1. Search for a movie or series")
         print("2. My Library")
-        print("3. Exit")
-        choice = get_menu_choice("Enter your choice (1, 2 or 3): ", 1, 3)
+        print("3. Backup / Restore")
+        print("4. Exit")
+        choice = get_menu_choice("Enter your choice (1, 2, 3 or 4): ", 1, 4)
 
         if choice == 1:
             search_title_flow()
         elif choice == 2:
             library_menu()
         elif choice == 3:
+            backup_menu()
+        elif choice == 4:
             print("Exiting the program. Goodbye!")
             break
 

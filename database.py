@@ -160,6 +160,23 @@ def get_title_genres(title_id):
         return genre_names
 
 
+def get_title_genres_for_export(title_id):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            SELECT genres.tmdb_id,
+                genres.name
+            FROM title_genres
+            JOIN genres
+                ON title_genres.genre_id = genres.id
+            WHERE title_genres.title_id = ?
+            """,
+            (title_id,)
+        )
+        rows = cursor.fetchall()
+        return rows
+
+
 def get_all_genres():
     with get_connection() as connection:
         cursor = connection.execute(
@@ -344,10 +361,10 @@ def refresh_title_metadata(title_id, title, release_year, genres):
             genre_name = genre["name"]
             connection.execute(
                 """
-                INSERT OR IGNORE INTO genres(tmdb_id, name)
+                INSERT INTO genres(tmdb_id, name)
                 VALUES (?, ?)
                 ON CONFLICT(tmdb_id) DO UPDATE SET
-                name = excluded.name
+                    name = excluded.name
                 """,
                 (genre_tmdb_id, genre_name)
             )
@@ -371,3 +388,148 @@ def refresh_title_metadata(title_id, title, release_year, genres):
                 """,
                 (title_id, genre_id)
             )
+
+
+def restore_library(titles):
+    with get_connection() as connection:
+        for title_data in titles:
+            tmdb_id = title_data.get("tmdb_id")
+            media_type = title_data.get("media_type")
+            title = title_data.get("title")
+            release_year = title_data.get("release_year")
+            status = title_data.get("status")
+            favorite = title_data.get("favorite")
+            personal_rating = title_data.get("personal_rating")
+
+            cursor = connection.execute(
+                """
+                SELECT id
+                FROM titles
+                WHERE tmdb_id = ?
+                AND media_type = ?
+                """,
+                (tmdb_id, media_type)
+            )
+            row = cursor.fetchone()
+
+            if row is None:
+                insert_cursor = connection.execute(
+                    """
+                    INSERT INTO titles (
+                        tmdb_id,
+                        title,
+                        media_type,
+                        release_year,
+                        status,
+                        favorite,
+                        personal_rating
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tmdb_id,
+                        title,
+                        media_type,
+                        release_year,
+                        status,
+                        favorite,
+                        personal_rating,
+                    )
+                )
+                title_id = insert_cursor.lastrowid
+
+            else:
+                connection.execute(
+                    """
+                    UPDATE titles
+                    SET title = ?,
+                        release_year = ?,
+                        status = ?,
+                        favorite = ?,
+                        personal_rating = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        title,
+                        release_year,
+                        status,
+                        favorite,
+                        personal_rating,
+                        row[0],
+                    )
+                )
+                title_id = row[0]
+
+            genres = title_data.get("genres")
+            connection.execute(
+                """
+                DELETE FROM title_genres
+                WHERE title_id = ?
+                """,
+                (title_id,)
+            )
+            for genre_data in genres:
+                genre_tmdb_id = genre_data.get("tmdb_id")
+                genre_name = genre_data.get("name")
+
+                connection.execute(
+                    """
+                    INSERT INTO genres (tmdb_id, name)
+                    VALUES (?, ?)
+                    ON CONFLICT(tmdb_id) DO UPDATE SET
+                        name = excluded.name
+                    """,
+                    (genre_tmdb_id, genre_name)
+                )
+
+                cursor = connection.execute(
+                    """
+                    SELECT id
+                    FROM genres
+                    WHERE tmdb_id = ?
+                    """,
+                    (genre_tmdb_id,)
+                )
+                row = cursor.fetchone()
+                genre_id = row[0]
+
+                connection.execute(
+                    """
+                    INSERT INTO title_genres (
+                        title_id,
+                        genre_id
+                    )
+                    VALUES (?, ?)
+                    """,
+                    (title_id, genre_id)
+                )
+
+            progress = title_data.get("progress")
+
+            if progress is None:
+                connection.execute(
+                    """
+                    DELETE FROM series_progress
+                    WHERE title_id = ?
+                    """,
+                    (title_id,)
+                )
+
+            else:
+                season = progress.get("season")
+                episode = progress.get("episode")
+
+                connection.execute(
+                    """
+                    INSERT INTO series_progress (
+                        title_id,
+                        current_season,
+                        current_episode
+                    )
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(title_id) DO UPDATE SET
+                        current_season = excluded.current_season,
+                        current_episode = excluded.current_episode
+                    """,
+                    (title_id, season, episode)
+                )
