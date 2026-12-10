@@ -34,14 +34,31 @@ def search_titles(search_text):
         print("A network or API error occurred.")
         return []
 
-    data = response.json()
+    try:
+        data = response.json()
+    except ValueError:
+        print("Invalid response from TMDB.")
+        return []
 
-    results = data["results"]
+    if not isinstance(data, dict):
+        print("Invalid response from TMDB.")
+        return []
+
+    results = data.get("results")
+
+    if not isinstance(results, list):
+        print("Invalid response from TMDB.")
+        return []
 
     filtered_results = []
+
     for result in results:
-        if result["media_type"] == "movie" or result["media_type"] == "tv":
+        if not isinstance(result, dict):
+            continue
+
+        if result.get("media_type") in ["movie", "tv"]:
             filtered_results.append(result)
+
     return filtered_results
 
 
@@ -72,5 +89,18 @@ def get_title_details(selected_id, selected_media_type):
         print("A network or API error occurred.")
         return None
 
-    data = response.json()
+    try:
+        data = response.json()
+    except ValueError:
+        print("Invalid response from TMDB.")
+        return None
+
+    if not isinstance(data, dict):
+        print("Invalid response from TMDB.")
+        return None
+
+    if type(data.get("id")) is not int or data["id"] <= 0:
+        print("Invalid response from TMDB.")
+        return None
+
     return data

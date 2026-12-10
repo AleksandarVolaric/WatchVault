@@ -12,7 +12,7 @@ def get_non_empty_text(prompt):
 def get_menu_choice(prompt, min_choice, max_choice):
     while True:
         choice = input(prompt).strip()
-        if choice.isdigit():
+        if choice.isascii() and choice.isdigit():
             choice_int = int(choice)
             if min_choice <= choice_int <= max_choice:
                 return choice_int
@@ -26,7 +26,7 @@ def get_menu_choice(prompt, min_choice, max_choice):
 def get_rating(prompt):
     while True:
         rating = input(prompt).strip()
-        if rating.isdigit():
+        if rating.isascii() and rating.isdigit():
             rating_int = int(rating)
             if 1 <= rating_int <= 10:
                 return rating_int
@@ -37,7 +37,7 @@ def get_rating(prompt):
 def get_positive_number(prompt):
     while True:
         number = input(prompt).strip()
-        if number.isdigit():
+        if number.isascii() and number.isdigit():
             number_int = int(number)
             if number_int >= 1:
                 return number_int

@@ -100,7 +100,7 @@ def import_library():
         print("Invalid backup: root must be a dictionary.")
         return
         
-    if backup_data.get("backup_version") != 1:
+    if type(backup_data.get("backup_version")) is not int or backup_data.get("backup_version") != 1:
         print("Unsupported backup version.")
         return
 
@@ -177,7 +177,7 @@ def import_library():
             if not isinstance(genre_data, dict):
                 print("Invalid backup: genre must be a dictionary.")
                 return
-            genre_tmdb_id = genre_data.get["tmdb_id"]
+            genre_tmdb_id = genre_data.get("tmdb_id")
             if type(genre_tmdb_id) is not int or genre_tmdb_id <= 0:
                 print("Invalid backup: genre must be an integer higher than 0.")
                 return
