@@ -17,19 +17,17 @@ from api import (
 
 from database import (
     init_db,
-    add_title,
     get_all_titles,
-    update_status,
+    update_status_and_rating,
     update_favorite,
     update_rating,
-    add_genre,
-    get_genre_id,
-    add_title_genre,
     get_title_id,
+    add_title_with_genres,
     get_title_genres,
     get_all_genres,
     get_titles_by_genre,
-    set_series_progress,
+    update_series_progress_and_tracking,
+    complete_series,
     get_series_progress,
     search_library,
     get_titles_by_status,
@@ -133,20 +131,19 @@ def search_title_flow():
     choice = get_menu_choice("Enter your choice (1 or 2): ", 1, 2)
     if choice == 1:
         if existing_title_id is None:
-            added = add_title(selected_id, title, selected_media_type, release_year)
+            added = add_title_with_genres(
+                selected_id,
+                title,
+                selected_media_type,
+                release_year,
+                genres,
+            )
             if added:
-                title_id = get_title_id(selected_id, selected_media_type)
-
-                for genre in genres:
-                    genre_tmdb_id = genre["id"]
-                    genre_name = genre["name"]
-                    add_genre(genre_tmdb_id, genre_name)
-                    genre_id = get_genre_id(genre_tmdb_id)
-                    add_title_genre(title_id, genre_id)
-
                 print(f"{title} was added to your library.")
-            else:
+            elif get_title_id(selected_id, selected_media_type) is not None:
                 print(f"{title} is already in your library.")
+            else:
+                print("Could not add the title to your library.")
         else:
             refresh_title_metadata(existing_title_id, title, release_year, genres)
             print(f"Metadata refreshed successfully for {title}.")
@@ -348,6 +345,8 @@ def view_all_titles():
 
         if selected_media_type == "tv" and selected_status == "completed":
 
+            completion_season = None
+            completion_episode = None
             series_progress = get_series_progress(selected_id)
 
             if series_progress is None:
@@ -372,7 +371,8 @@ def view_all_titles():
                         "Enter the final episode: "
                     )
 
-                    set_series_progress(selected_id, season, episode)
+                    completion_season = season
+                    completion_episode = episode
 
             else:
                 current_season, current_episode = series_progress
@@ -401,12 +401,21 @@ def view_all_titles():
                         "Enter the updated episode: "
                     )
 
-                    set_series_progress(selected_id, season, episode)
+                    completion_season = season
+                    completion_episode = episode
 
-        update_status(selected_id, selected_status)
+            completed = complete_series(
+                selected_id,
+                completion_season,
+                completion_episode,
+            )
+            if not completed:
+                print("Could not complete the series.")
 
-        if selected_status == "plan_to_watch" or selected_status == "watching":
-            update_rating(selected_id, None)
+        else:
+            updated = update_status_and_rating(selected_id, selected_status)
+            if not updated:
+                print("Could not update the watch status.")
 
     elif action_choice == 2:
         if selected_favorite == 0:
@@ -426,9 +435,9 @@ def view_all_titles():
         if selected_media_type == "tv":
             season = get_positive_number("Enter current season: ")
             episode = get_positive_number("Enter current episode: ")
-            set_series_progress(selected_id, season, episode)
-            update_status(selected_id, "watching")
-            update_rating(selected_id, None)
+            updated = update_series_progress_and_tracking(selected_id, season, episode)
+            if not updated:
+                print("Could not update series progress.")
         else:
             return 
 

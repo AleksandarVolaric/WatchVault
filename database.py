@@ -28,6 +28,55 @@ def add_title(tmdb_id, title, media_type, release_year):
         return False
 
 
+def add_title_with_genres(tmdb_id, title, media_type, release_year, genres):
+    try:
+        with get_connection() as connection:
+            insert_cursor = connection.execute(
+                """
+                INSERT INTO titles(tmdb_id, title, media_type, release_year)
+                VALUES (?, ?, ?, ?)
+                """,
+                (tmdb_id, title, media_type, release_year),
+            )
+            title_id = insert_cursor.lastrowid
+
+            for genre in genres:
+                genre_tmdb_id = genre["id"]
+                genre_name = genre["name"]
+
+                connection.execute(
+                    """
+                    INSERT INTO genres(tmdb_id, name)
+                    VALUES (?, ?)
+                    ON CONFLICT(tmdb_id) DO UPDATE SET
+                        name = excluded.name
+                    """,
+                    (genre_tmdb_id, genre_name)
+                )
+
+                cursor = connection.execute(
+                    """
+                    SELECT id
+                    FROM genres
+                    WHERE tmdb_id = ?
+                    """,
+                    (genre_tmdb_id,)
+                )
+                genre_id = cursor.fetchone()[0]
+
+                connection.execute(
+                    """
+                    INSERT INTO title_genres(title_id, genre_id)
+                    VALUES (?, ?)
+                    """,
+                    (title_id, genre_id)
+                )
+        return True
+
+    except sqlite3.Error:
+        return False
+
+
 def get_all_titles():
     with get_connection() as connection:
         cursor = connection.execute(
@@ -60,6 +109,27 @@ def update_status(title_id, status):
             """,
             (status, title_id)
         )
+
+
+def update_status_and_rating(title_id, status):
+    try:
+        with get_connection() as connection:
+            connection.execute(
+                """
+                UPDATE titles
+                SET status = ?,
+                    personal_rating = CASE
+                        WHEN ? IN ('plan_to_watch', 'watching') THEN NULL
+                        ELSE personal_rating
+                    END
+                WHERE id = ?
+                """,
+                (status, status, title_id)
+            )
+        return True
+
+    except sqlite3.Error:
+        return False
 
 
 def update_favorite(title_id, favorite):
@@ -213,8 +283,25 @@ def get_titles_by_genre(genre_id):
         return rows
 
 
+def _title_is_tv(connection, title_id):
+    cursor = connection.execute(
+        "SELECT media_type FROM titles WHERE id = ?",
+        (title_id,),
+    )
+    row = cursor.fetchone()
+    return row is not None and row[0] == "tv"
+
+
 def set_series_progress(title_id, season, episode):
     with get_connection() as connection:
+        if not _title_is_tv(connection, title_id):
+            raise sqlite3.IntegrityError("Series progress requires an existing TV title")
+
+        if type(season) is not int or season <= 0:
+            raise sqlite3.IntegrityError("Season must be a positive integer")
+        if type(episode) is not int or episode <= 0:
+            raise sqlite3.IntegrityError("Episode must be a positive integer")
+
         connection.execute(
             """
             INSERT INTO series_progress (
@@ -229,6 +316,91 @@ def set_series_progress(title_id, season, episode):
             """,
             (title_id, season, episode)
         )
+
+
+def update_series_progress_and_tracking(title_id, season, episode):
+    try:
+        with get_connection() as connection:
+            if not _title_is_tv(connection, title_id):
+                return False
+
+            if type(season) is not int or season <= 0:
+                return False
+            if type(episode) is not int or episode <= 0:
+                return False
+
+            connection.execute(
+                """
+                INSERT INTO series_progress (
+                    title_id,
+                    current_season,
+                    current_episode
+                )
+                VALUES (?, ?, ?)
+                ON CONFLICT(title_id) DO UPDATE SET
+                    current_season = excluded.current_season,
+                    current_episode = excluded.current_episode
+                """,
+                (title_id, season, episode)
+            )
+
+            connection.execute(
+                """
+                UPDATE titles
+                SET status = 'watching',
+                    personal_rating = NULL
+                WHERE id = ?
+                """,
+                (title_id,)
+            )
+        return True
+
+    except sqlite3.Error:
+        return False
+
+
+def complete_series(title_id, season=None, episode=None):
+    if (season is None) != (episode is None):
+        return False
+    if season is not None:
+        if type(season) is not int or season <= 0:
+            return False
+        if type(episode) is not int or episode <= 0:
+            return False
+
+    try:
+        with get_connection() as connection:
+            if not _title_is_tv(connection, title_id):
+                return False
+
+            if season is not None:
+                connection.execute(
+                    """
+                    INSERT INTO series_progress (
+                        title_id,
+                        current_season,
+                        current_episode
+                    )
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(title_id) DO UPDATE SET
+                        current_season = excluded.current_season,
+                        current_episode = excluded.current_episode
+                    """,
+                    (title_id, season, episode)
+                )
+
+            connection.execute(
+                """
+                UPDATE titles
+                SET status = 'completed'
+                WHERE id = ?
+                """,
+                (title_id,)
+            )
+        return True
+
+    except sqlite3.Error:
+        return False
 
 
 def get_series_progress(title_id):

@@ -67,6 +67,60 @@ def test_update_status(test_db):
     assert titles [0][5] == "watching"
 
 
+@pytest.mark.parametrize("status", ["plan_to_watch", "watching"])
+def test_status_change_clears_rating(test_db, status):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.update_status(title_id, "completed")
+    database.update_rating(title_id, 9)
+
+    updated = database.update_status_and_rating(title_id, status)
+
+    title = database.get_all_titles()[0]
+    assert updated is True
+    assert title[5] == status
+    assert title[7] is None
+
+
+@pytest.mark.parametrize("status", ["completed", "dropped"])
+def test_status_change_preserves_rating(test_db, status):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.update_status(title_id, "plan_to_watch")
+    database.update_rating(title_id, 8)
+
+    updated = database.update_status_and_rating(title_id, status)
+
+    title = database.get_all_titles()[0]
+    assert updated is True
+    assert title[5] == status
+    assert title[7] == 8
+
+
+def test_status_and_rating_update_rolls_back_on_failure(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.update_status(title_id, "completed")
+    database.update_rating(title_id, 9)
+
+    with sqlite3.connect(test_db) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("""
+            CREATE TRIGGER fail_status_rating_update
+            BEFORE UPDATE OF status ON titles
+            BEGIN
+                SELECT RAISE(ABORT, 'forced status failure');
+            END
+        """)
+
+    updated = database.update_status_and_rating(title_id, "watching")
+
+    title = database.get_all_titles()[0]
+    assert updated is False
+    assert title[5] == "completed"
+    assert title[7] == 9
+
+
 def test_update_favorite(test_db):
     database.add_title(1396, "Breaking Bad", "tv", 2008)
 
@@ -109,6 +163,65 @@ def test_title_genre_relationship(test_db):
     genres = database.get_title_genres(title_id)
 
     assert genres == ["Drama"]
+
+
+def test_update_series_progress_and_tracking_success(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.update_status(title_id, "completed")
+    database.update_rating(title_id, 9)
+
+    updated = database.update_series_progress_and_tracking(title_id, 4, 11)
+
+    title = database.get_all_titles()[0]
+    assert updated is True
+    assert database.get_series_progress(title_id) == (4, 11)
+    assert title[5] == "watching"
+    assert title[7] is None
+
+
+def test_update_series_progress_and_tracking_rolls_back(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.update_status(title_id, "completed")
+    database.update_rating(title_id, 9)
+    database.set_series_progress(title_id, 1, 3)
+
+    with sqlite3.connect(test_db) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("""
+            CREATE TRIGGER fail_status_update
+            BEFORE UPDATE OF status ON titles
+            BEGIN
+                SELECT RAISE(ABORT, 'forced status failure');
+            END
+        """)
+
+    updated = database.update_series_progress_and_tracking(title_id, 4, 11)
+
+    title = database.get_all_titles()[0]
+    assert updated is False
+    assert database.get_series_progress(title_id) == (1, 3)
+    assert title[5] == "completed"
+    assert title[7] == 9
+
+
+def test_update_series_progress_existing_record_has_one_row(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+
+    assert database.update_series_progress_and_tracking(title_id, 1, 3) is True
+    assert database.update_series_progress_and_tracking(title_id, 2, 5) is True
+
+    assert database.get_series_progress(title_id) == (2, 5)
+
+    with sqlite3.connect(test_db) as connection:
+        row_count = connection.execute(
+            "SELECT COUNT(*) FROM series_progress WHERE title_id = ?",
+            (title_id,),
+        ).fetchone()[0]
+
+    assert row_count == 1
 
 
 def test_series_progress(test_db):
@@ -348,6 +461,163 @@ def test_menu_choice_validation(monkeypatch):
     result = validation.get_menu_choice("Choose: ", 1, 5)
 
     assert result == 3
+
+
+def test_add_title_with_genres_success(test_db):
+    added = database.add_title_with_genres(
+        1396,
+        "Breaking Bad",
+        "tv",
+        2008,
+        [{"id": 18, "name": "Drama"}],
+    )
+
+    title_id = database.get_title_id(1396, "tv")
+
+    assert added is True
+    assert title_id is not None
+    assert database.get_title_genres(title_id) == ["Drama"]
+
+
+def test_add_title_with_genres_rolls_back_when_genre_fails(test_db):
+    added = database.add_title_with_genres(
+        1396,
+        "Breaking Bad",
+        "tv",
+        2008,
+        [{"id": 18, "name": None}],
+    )
+
+    assert added is False
+    assert database.get_all_titles() == []
+    assert database.get_all_genres() == []
+
+
+def test_add_title_with_genres_preserves_duplicate_prevention(test_db):
+    genres = [{"id": 18, "name": "Drama"}]
+
+    first_add = database.add_title_with_genres(
+        1396, "Breaking Bad", "tv", 2008, genres
+    )
+    second_add = database.add_title_with_genres(
+        1396, "Breaking Bad", "tv", 2008, genres
+    )
+
+    assert first_add is True
+    assert second_add is False
+    assert len(database.get_all_titles()) == 1
+
+
+def test_movie_progress_is_rejected_by_all_progress_helpers(test_db):
+    database.add_title(550, "Fight Club", "movie", 1999)
+    title_id = database.get_title_id(550, "movie")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        database.set_series_progress(title_id, 1, 1)
+    assert database.update_series_progress_and_tracking(title_id, 1, 1) is False
+    assert database.complete_series(title_id, 1, 1) is False
+    assert database.get_series_progress(title_id) is None
+
+
+@pytest.mark.parametrize("title_id", [999, -1, 0])
+def test_progress_helpers_reject_nonexistent_title_ids(test_db, title_id):
+    with pytest.raises(sqlite3.IntegrityError):
+        database.set_series_progress(title_id, 1, 1)
+    assert database.update_series_progress_and_tracking(title_id, 1, 1) is False
+    assert database.complete_series(title_id, 1, 1) is False
+
+
+@pytest.mark.parametrize("season,episode", [(5, None), (None, 16), (0, 16), (5, 0), (True, 16)])
+def test_complete_series_rejects_incomplete_or_invalid_progress(test_db, season, episode):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+
+    assert database.complete_series(title_id, season, episode) is False
+    assert database.get_all_titles()[0][5] == "plan_to_watch"
+    assert database.get_series_progress(title_id) is None
+
+
+def test_valid_tv_progress_and_completion_still_work(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+
+    assert database.update_series_progress_and_tracking(title_id, 4, 11) is True
+    assert database.get_series_progress(title_id) == (4, 11)
+    assert database.complete_series(title_id, 5, 16) is True
+
+    title = database.get_all_titles()[0]
+    assert title[5] == "completed"
+    assert database.get_series_progress(title_id) == (5, 16)
+
+
+def test_failed_status_and_progress_operations_show_cli_errors(test_db, monkeypatch, capsys):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+
+    # Status failure
+    choices = iter([1, 1, 1])
+    monkeypatch.setattr(main, "get_all_titles", lambda: database.get_all_titles())
+    monkeypatch.setattr(main, "get_title_genres", lambda selected_id: [])
+    monkeypatch.setattr(main, "get_series_progress", lambda selected_id: None)
+    monkeypatch.setattr(main, "get_menu_choice", lambda *args: next(choices))
+    monkeypatch.setattr(main, "update_status_and_rating", lambda title_id, status: False)
+    main.view_all_titles()
+    assert "Could not update the watch status." in capsys.readouterr().out
+
+    # Progress failure
+    choices = iter([1, 4])
+    monkeypatch.setattr(main, "get_menu_choice", lambda *args: next(choices))
+    monkeypatch.setattr(main, "get_positive_number", lambda prompt: 2 if "season" in prompt.lower() else 5)
+    monkeypatch.setattr(main, "update_series_progress_and_tracking", lambda title_id, season, episode: False)
+    main.view_all_titles()
+    captured = capsys.readouterr()
+    assert "Could not update series progress." in captured.out
+    assert "Breaking Bad was added" not in captured.out
+
+
+def test_failed_completion_shows_cli_error(test_db, monkeypatch, capsys):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+
+    choices = iter([1, 1, 3, 1])
+    monkeypatch.setattr(main, "get_all_titles", lambda: database.get_all_titles())
+    monkeypatch.setattr(main, "get_title_genres", lambda selected_id: [])
+    monkeypatch.setattr(main, "get_series_progress", lambda selected_id: None)
+    monkeypatch.setattr(main, "get_menu_choice", lambda *args: next(choices))
+    monkeypatch.setattr(main, "get_positive_number", lambda prompt: 5 if "season" in prompt.lower() else 16)
+    monkeypatch.setattr(main, "complete_series", lambda title_id, season=None, episode=None: False)
+
+    main.view_all_titles()
+
+    captured = capsys.readouterr()
+    assert "Could not complete the series." in captured.out
+    assert "was added" not in captured.out
+
+
+def test_failed_title_add_shows_error_not_success(test_db, monkeypatch, capsys):
+    monkeypatch.setattr(main, "search_titles", lambda search_text: [{
+        "id": 1396,
+        "media_type": "tv",
+        "name": "Breaking Bad",
+        "first_air_date": "2008-01-20",
+    }])
+    monkeypatch.setattr(main, "get_title_details", lambda title_id, media_type: {
+        "name": "Breaking Bad",
+        "first_air_date": "2008-01-20",
+        "genres": [{"id": 18, "name": "Drama"}],
+        "number_of_seasons": 5,
+        "overview": "Overview",
+        "vote_average": 9.5,
+    })
+    monkeypatch.setattr(main, "get_title_id", lambda tmdb_id, media_type: None)
+    monkeypatch.setattr(main, "add_title_with_genres", lambda *args: False)
+    choices = iter([1, 1])
+    monkeypatch.setattr(main, "get_menu_choice", lambda *args: next(choices))
+    monkeypatch.setattr(main, "get_non_empty_text", lambda prompt: "Breaking Bad")
+
+    main.search_title_flow()
+
+    captured = capsys.readouterr()
+    assert "Could not add the title to your library." in captured.out
+    assert "was added to your library" not in captured.out
 
 
 def test_api_timeout(monkeypatch, capsys):
@@ -939,6 +1209,73 @@ def test_series_progress_update_sets_watching_and_clears_rating(test_db, monkeyp
     assert title[5] == "watching"
     assert title[7] is None
     assert database.get_series_progress(title_id) == (2, 5)
+
+
+def test_complete_series_keeps_existing_progress(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.set_series_progress(title_id, 5, 16)
+
+    completed = database.complete_series(title_id)
+
+    title = database.get_all_titles()[0]
+    assert completed is True
+    assert title[5] == "completed"
+    assert database.get_series_progress(title_id) == (5, 16)
+
+
+def test_complete_series_with_final_progress_updates_both(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.set_series_progress(title_id, 1, 3)
+
+    completed = database.complete_series(title_id, 5, 16)
+
+    title = database.get_all_titles()[0]
+    assert completed is True
+    assert title[5] == "completed"
+    assert database.get_series_progress(title_id) == (5, 16)
+
+
+def test_complete_series_cancel_performs_no_database_changes(test_db, monkeypatch):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.set_series_progress(title_id, 5, 16)
+
+    choices = iter([1, 1, 3, 3])
+    monkeypatch.setattr(main, "get_all_titles", lambda: database.get_all_titles())
+    monkeypatch.setattr(main, "get_title_genres", lambda selected_id: [])
+    monkeypatch.setattr(main, "get_series_progress", lambda selected_id: database.get_series_progress(selected_id))
+    monkeypatch.setattr(main, "get_menu_choice", lambda *args: next(choices))
+
+    main.view_all_titles()
+
+    title = database.get_all_titles()[0]
+    assert title[5] == "plan_to_watch"
+    assert database.get_series_progress(title_id) == (5, 16)
+
+
+def test_complete_series_rolls_back_progress_when_status_fails(test_db):
+    database.add_title(1396, "Breaking Bad", "tv", 2008)
+    title_id = database.get_title_id(1396, "tv")
+    database.set_series_progress(title_id, 1, 3)
+
+    with sqlite3.connect(test_db) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("""
+            CREATE TRIGGER fail_completion_status
+            BEFORE UPDATE OF status ON titles
+            BEGIN
+                SELECT RAISE(ABORT, 'forced completion failure');
+            END
+        """)
+
+    completed = database.complete_series(title_id, 5, 16)
+
+    title = database.get_all_titles()[0]
+    assert completed is False
+    assert title[5] == "plan_to_watch"
+    assert database.get_series_progress(title_id) == (1, 3)
 
 
 def test_series_completion_keeps_existing_progress(test_db, monkeypatch):
