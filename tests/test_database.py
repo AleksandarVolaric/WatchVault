@@ -620,6 +620,129 @@ def test_failed_title_add_shows_error_not_success(test_db, monkeypatch, capsys):
     assert "was added to your library" not in captured.out
 
 
+@pytest.mark.parametrize("exported_at", [None, "", "   ", "not-a-date", "2026-12-10T10:00:00"])
+def test_import_rejects_missing_or_invalid_exported_at(test_db, tmp_path, monkeypatch, capsys, exported_at):
+    monkeypatch.chdir(tmp_path)
+    backup_file = tmp_path / "watchvault_backup_timestamp.json"
+    backup_file.write_text(json.dumps({
+        "backup_version": 1,
+        "exported_at": exported_at,
+        "titles": [],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(backup, "get_menu_choice", lambda *args: 1)
+    backup.import_library()
+
+    captured = capsys.readouterr()
+    assert "Invalid backup: exported_at" in captured.out
+
+
+def test_import_accepts_valid_utc_exported_at(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    backup_file = tmp_path / "watchvault_backup_valid_timestamp.json"
+    backup_file.write_text(json.dumps({
+        "backup_version": 1,
+        "exported_at": "2026-12-10T10:00:00+00:00",
+        "titles": [],
+    }), encoding="utf-8")
+
+    choices = iter([1, 2])
+    monkeypatch.setattr(backup, "get_menu_choice", lambda *args: next(choices))
+    backup.import_library()
+
+    assert "Import cancelled." in capsys.readouterr().out
+
+
+def test_import_permission_error_returns_cleanly(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    backup_file = tmp_path / "watchvault_backup_permission.json"
+    backup_file.write_text(json.dumps({
+        "backup_version": 1,
+        "exported_at": "2026-12-10T10:00:00+00:00",
+        "titles": [],
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(backup, "get_menu_choice", lambda *args: 1)
+    def denied_open(file, *args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(backup, "open", denied_open, raising=False)
+    backup.import_library()
+
+    assert "Could not read backup file." in capsys.readouterr().out
+    assert database.get_all_titles() == []
+
+
+def test_import_invalid_utf8_returns_cleanly(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    backup_file = tmp_path / "watchvault_backup_utf8.json"
+    backup_file.write_bytes(b"\xff\xfe\xfd")
+
+    monkeypatch.setattr(backup, "get_menu_choice", lambda *args: 1)
+    backup.import_library()
+
+    assert "Invalid UTF-8 backup file" in capsys.readouterr().out
+    assert database.get_all_titles() == []
+
+
+def test_export_write_failure_removes_new_incomplete_file(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    real_open = open
+
+    def failing_dump_open(file, mode, encoding=None):
+        opened_file = real_open(file, mode, encoding=encoding)
+
+        def simulated_dump(backup_data, indent=None):
+            opened_file.write('{"partial":')
+            opened_file.flush()
+            raise OSError("simulated write failure")
+
+        opened_file.dump = simulated_dump
+        return opened_file
+
+    def failing_dump(data, file, indent=None):
+        file.dump(data, indent=indent)
+
+    monkeypatch.setattr("builtins.open", failing_dump_open)
+    monkeypatch.setattr(backup.json, "dump", failing_dump)
+
+    backup.export_library()
+
+    assert "Could not write backup file." in capsys.readouterr().out
+    assert list(tmp_path.glob("watchvault_backup_*.json")) == []
+
+
+def test_existing_backup_is_not_deleted_by_exclusive_creation_error(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    existing_file = tmp_path / "watchvault_backup_existing.json"
+    existing_file.write_text('{"valid":"existing"}', encoding="utf-8")
+
+    def existing_file_open(file, mode, encoding=None):
+        raise FileExistsError("already exists")
+
+    monkeypatch.setattr("builtins.open", existing_file_open)
+    monkeypatch.setattr(backup.json, "dump", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("dump should not run")))
+
+    backup.export_library()
+
+    assert existing_file.read_text(encoding="utf-8") == '{"valid":"existing"}'
+    assert "Backup file already exists." in capsys.readouterr().out
+
+
+def test_export_write_error_returns_cleanly(test_db, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    def denied_open(file, *args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr("builtins.open", denied_open)
+    backup.export_library()
+
+    assert "Could not write backup file." in capsys.readouterr().out
+
+
 def test_api_timeout(monkeypatch, capsys):
 
     def fake_get(*args, **kwargs):

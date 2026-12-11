@@ -2,9 +2,9 @@
 
 WatchVault is a Python command-line learning project for searching movies and TV series with the TMDB API and managing a personal library in a local SQLite database.
 
-**Current version: v0.9.0**
+**Current version: v1.0.0**
 
-The main learning focus of v0.9.0 is **JSON serialization, backup and restoration, input validation, relational data reconstruction, and transaction-safe database operations**.
+The v1.0.0 release focuses on **a stable CLI library, JSON backup and restoration, SQLite transaction safety, input validation, automated pytest coverage, and TMDB API error handling**.
 
 ## Features
 
@@ -96,7 +96,7 @@ This reduces duplicated formatting code across the application.
 
 ## JSON Backup and Restore
 
-v0.9.0 introduces portable JSON backups for the local WatchVault library.
+Portable JSON backups reconstruct the local WatchVault library.
 
 Backups contain the information needed to reconstruct saved movies, TV series, genres, personal tracking data, and series progress.
 
@@ -193,6 +193,7 @@ Before restoration, WatchVault validates the backup's structure and data.
 Validation includes:
 
 - Supported backup format version
+- Valid, timezone-aware ISO 8601 `exported_at` timestamp
 - Valid JSON root structure
 - Titles stored as a list
 - Required title fields
@@ -215,11 +216,11 @@ Cross-field validation also checks WatchVault's business rules:
 - Movies cannot use the Watching status.
 - Personal ratings are only allowed for Completed or Dropped titles.
 
-The importer handles missing backup files and malformed JSON.
+The importer handles missing or unreadable backup files, malformed JSON, invalid UTF-8, and timestamp validation errors. Exclusive export creation prevents overwriting existing backups. If JSON writing fails after a new backup file is created, that incomplete file is removed; an existing backup is never deleted.
 
 ### Transaction Safety
 
-Database restoration uses one SQLite connection and transaction for the complete import.
+Library restoration uses one SQLite connection and transaction for the complete import.
 
 Restoration includes:
 
@@ -349,7 +350,7 @@ Progress updates use SQL UPSERT operations.
 
 ### Database Transactions
 
-Multi-step metadata refreshes and library restorations use SQLite transactions.
+Multi-step database operations use SQLite transactions, including title and genre insertion, series progress and status updates, metadata refresh, and library restoration.
 
 Related operations are committed together when successful.
 
@@ -396,7 +397,7 @@ SQL concepts used throughout the project include:
 - **`validation.py`**: Reusable input validation
 - **`backup.py`**: JSON backup and restoration
 - **`schema.sql`**: Relational database schema
-- **`tests/`**: Reserved for future automated tests
+- **`tests/`**: Automated pytest coverage
 - **`.env`**: Local TMDB token, not committed
 - **`watchvault.db`**: Generated local database, not committed
 - **`CHANGELOG.md`**: Version history
@@ -406,17 +407,21 @@ Timestamped JSON backup files are also excluded from Git.
 
 ## Setup
 
-Install the required dependencies:
+1. Install a current Python 3 version.
+2. From the project root, install the runtime dependencies:
 
-`python -m pip install requests python-dotenv`
+   `python -m pip install -r requirements.txt`
 
-Create a `.env` file in the project root.
+3. Copy `.env.example` to `.env` in the project root:
 
-Add your TMDB API Read Access Token:
+   - Windows PowerShell: `Copy-Item .env.example .env`
+   - macOS or Linux: `cp .env.example .env`
 
-`TMDB_TOKEN=your_token`
+4. Add your TMDB API Read Access Token to `.env`:
 
-Replace `your_token` with your actual TMDB token.
+   `TMDB_TOKEN=replace_with_your_tmdb_read_access_token`
+
+5. Replace the example value with your own TMDB token.
 
 **Never commit your real API token.**
 
@@ -457,38 +462,16 @@ Library data is stored locally and remains available after restarting WatchVault
 
 ## Testing
 
-v0.9.0 was tested manually using isolated SQLite databases.
+Install pytest:
 
-Completed tests include:
+python -m pip install pytest
 
-- Exporting populated libraries
-- Exporting empty libraries
-- Importing into empty databases
-- Restoring title information
-- Restoring genres and relationships
-- Restoring series progress
-- Importing the same backup repeatedly
-- Updating existing titles
-- Removing progress when the backup contains `null`
-- Handling missing backup files
-- Handling malformed JSON
-- Testing SQLite transaction rollback behavior
-- Creating timestamped backups
-- Selecting and cancelling imports
-- Regression testing existing library features
-- Regression testing TMDB metadata refreshing
+Run the automated test suite from the project root:
 
-Automated testing and more extensive edge-case coverage remain planned for v1.0.0.
+`python -m pytest`
 
-## Short Roadmap
+The tests use temporary SQLite databases and temporary backup files. They do not use the real `watchvault.db` or personal backup files.
 
-### v1.0.0: Final Release Preparation
+The suite covers database operations, backup restoration, transaction rollback, business-rule validation, TMDB API error responses, input validation, and the main transaction paths.
 
-- Automated testing with pytest
-- Isolated test databases
-- Final code review and cleanup
-- Improved error handling where necessary
-- `requirements.txt` and `.env.example`
-- Documentation improvements
-- Final regression testing
-- Stable v1.0.0 release
+Manual CLI regression testing should also be performed after application changes.

@@ -5,6 +5,42 @@ All notable changes to WatchVault will be documented in this file.
 Detailed changelog entries begin with v0.7.0. Earlier versions are summarized by their primary development milestone.
 
 
+## v1.0.0 - Final Stabilization and Testing
+
+### Added
+
+- Automated pytest coverage for database operations, backup restoration, transaction rollback, validation, TMDB API error handling, input validation, and CLI transaction paths.
+- Temporary SQLite databases and temporary backup files for isolated tests.
+- Runtime dependency configuration through `requirements.txt` and safe environment setup through `.env.example`.
+
+### Changed
+
+- Made title-and-genre insertion, series progress tracking, status/rating updates, and series completion use atomic database operations where applicable.
+- Added validation preventing series progress from being assigned to movies or nonexistent titles.
+- Added argument validation to series completion without changing the option to preserve existing progress or complete without progress.
+- Updated compound database operations to report failures to the CLI instead of silently continuing.
+
+### Backup and Validation Improvements
+
+- Validated backup format versions, including rejecting boolean `true` as version 1.
+- Added timezone-aware ISO 8601 validation for the `exported_at` export timestamp.
+- Improved handling of missing, unreadable, malformed, and invalid UTF-8 backup files.
+- Added safe handling for backup export write failures.
+- Removed newly created incomplete backup files after export write failures while preserving existing backups.
+- Kept exclusive backup creation and existing backup filenames unchanged.
+
+### API and Input Improvements
+
+- Added safer TMDB JSON response and response-shape handling for search and detail requests.
+- Added handling for malformed or unexpected TMDB responses.
+- Added ASCII-only numeric input validation to prevent Unicode numeric characters from raising conversion errors.
+
+### Documentation and Configuration
+
+- Updated project documentation for v1.0.0 setup, testing, and final release preparation.
+- Updated `.gitignore` for Python caches, virtual environments, databases, temporary files, and backup JSON files while keeping `.env.example` trackable.
+
+
 ## v0.9.0 - JSON Backup and Library Restoration
 
 ### Added

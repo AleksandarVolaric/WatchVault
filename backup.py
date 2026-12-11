@@ -65,8 +65,20 @@ def export_library():
         "backup_version": 1, "titles": exported_titles,
         "exported_at": exported_at
     }
-    with open(filename , "x", encoding="utf-8") as file:
-        json.dump(backup_data, file, indent=4)
+    file_created = False
+    try:
+        with open(filename, "x", encoding="utf-8") as file:
+            file_created = True
+            json.dump(backup_data, file, indent=4)
+    except FileExistsError:
+        print("Backup file already exists.")
+    except OSError:
+        if file_created:
+            try:
+                Path(filename).unlink()
+            except OSError:
+                pass
+        print("Could not write backup file.")
 
 
 def import_library():
@@ -96,12 +108,35 @@ def import_library():
         print("Invalid JSON backup")
         return
 
+    except UnicodeDecodeError:
+        print("Invalid UTF-8 backup file")
+        return
+
+    except OSError:
+        print("Could not read backup file.")
+        return
+
     if not isinstance(backup_data, dict):
         print("Invalid backup: root must be a dictionary.")
         return
         
     if type(backup_data.get("backup_version")) is not int or backup_data.get("backup_version") != 1:
         print("Unsupported backup version.")
+        return
+
+    exported_at = backup_data.get("exported_at")
+    if not isinstance(exported_at, str) or not exported_at.strip():
+        print("Invalid backup: exported_at must be a non-empty ISO 8601 string.")
+        return
+
+    try:
+        exported_datetime = datetime.fromisoformat(exported_at)
+    except (ValueError, OverflowError):
+        print("Invalid backup: exported_at must be a valid ISO 8601 datetime.")
+        return
+
+    if exported_datetime.tzinfo is None or exported_datetime.utcoffset() is None:
+        print("Invalid backup: exported_at must include timezone information.")
         return
 
     titles = backup_data.get("titles")

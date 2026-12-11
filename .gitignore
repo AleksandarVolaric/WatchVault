@@ -3,12 +3,25 @@
 
 # Python
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .venv/
+venv/
+env/
 
 # Local
+*.db
 *.db-journal
+*.sqlite
+*.sqlite3
 watchvault.db
 test_watchvault.db
 watchvault_backup.json
 watchvault_backup*.json
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
